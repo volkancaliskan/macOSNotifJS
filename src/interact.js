@@ -33,6 +33,7 @@ class Interact {
         this.dragActing = false;
         this.dragXOrg = null;
         this.dragXOffset = 0;
+        this._touchStartedOnButton = false;
     }
 
     /**
@@ -82,7 +83,7 @@ class Interact {
      */
     dragMove(evt) {
         // Don't run if currently doing drag stuff or disabled
-        if (!this.dragActing || this.disabled) return;
+        if (!this.dragActing || this.disabled || this._touchStartedOnButton) return;
         evt.preventDefault();
         evt.stopPropagation();
 
@@ -113,12 +114,32 @@ class Interact {
     }
 
     /**
+     * Checks if an event target is inside a button element
+     * @param {HTMLElement} target - The event target to check
+     * @returns {boolean} - Whether the target is a button or inside one
+     */
+    _isButtonElement(target) {
+        while (target && target !== this.element) {
+            if (target.classList && target.classList.contains("macOSNotif_Button")) return true;
+            target = target.parentElement;
+        }
+        return false;
+    }
+
+    /**
      * Handles the drag starting event
      * @param {MouseEvent|TouchEvent} evt - The event from the listener
      */
     dragStart(evt) {
         // Don't run if disabled
         if (this.disabled) return;
+
+        // Don't intercept touch events on buttons (fixes iOS click handling)
+        if (evt.type === "touchstart" && this._isButtonElement(evt.target)) {
+            this._touchStartedOnButton = true;
+            return;
+        }
+        this._touchStartedOnButton = false;
 
         // Stop drag passing through
         evt.preventDefault();
@@ -140,6 +161,10 @@ class Interact {
      * @param {MouseEvent|TouchEvent} evt - The event from the listener
      */
     dragStop(evt) {
+        if (this._touchStartedOnButton) {
+            this._touchStartedOnButton = false;
+            return;
+        }
         if (!this.dragActing) return;
         evt.preventDefault();
         evt.stopPropagation();
@@ -163,10 +188,10 @@ class Interact {
      */
     dragRun() {
         this.element.addEventListener("mousedown", evt => this.dragStart(evt), true);
-        this.element.addEventListener("touchstart", evt => this.dragStart(evt), true);
+        this.element.addEventListener("touchstart", evt => this.dragStart(evt), { passive: false, capture: true });
 
         window.addEventListener("mousemove", evt => this.dragMove(evt), true);
-        window.addEventListener("touchmove", evt => this.dragMove(evt), true);
+        window.addEventListener("touchmove", evt => this.dragMove(evt), { passive: false, capture: true });
 
         window.addEventListener("mouseup", evt => this.dragStop(evt), true);
         window.addEventListener("touchend", evt => this.dragStop(evt), true);
